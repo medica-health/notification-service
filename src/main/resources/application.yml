@@ -1,0 +1,87 @@
+server:
+  port: ${PORT:8085}
+
+spring:
+  application:
+    name: notification-service
+  profiles:
+    active: ${APP_ENV:development}
+
+  # PostgreSQL (+ PostGIS). This service owns the `notifications` schema and never reads another
+  # service's schema (SRS 2.5): other data comes from the owner's /api/internal/** endpoints.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/cdac_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  # Flyway creates and migrates `notifications` (src/main/resources/db/migration).
+  flyway:
+    enabled: true
+    schemas: notifications
+    default-schema: notifications
+    locations: classpath:db/migration
+
+  jpa:
+    hibernate:
+      # Schema changes go through Flyway; Hibernate only checks the mapping (NFR-MNT-2).
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: notifications
+        format_sql: true
+        # Store and read timestamptz in UTC regardless of the JVM/host zone.
+        jdbc:
+          time_zone: UTC
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+
+app:
+  # Verifies auth-service's access tokens: HS256, same JWT_SECRET (>= 32 chars) in every service.
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:cdac-auth}
+    audience: ${JWT_AUDIENCE:cdac-api}
+
+  # Shared secret for service-to-service calls (/api/internal/**), sent as X-Api-Key.
+  # Empty -> this service's internal endpoints answer 503 (disabled).
+  internal:
+    api-key: ${API_KEY:}
+
+  # Neighbour services (internal API, X-Api-Key)
+  services:
+    auth-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+    appointment-url: ${APPOINTMENT_SERVICE_URL:http://localhost:8084}
+
+  # Email via Resend. Empty api-key -> messages are logged as SKIPPED instead of sent (FR-NOT-4).
+  mail:
+    resend-api-key: ${RESEND_API_KEY:}
+    # Must be on a domain verified in Resend.
+    from: ${MAIL_FROM:MediCare <onboarding@resend.dev>}
+    reply-to: ${MAIL_REPLY_TO:}
+    # Front-end URL for links in emails.
+    app-base-url: ${APP_BASE_URL:http://localhost:3000}
+
+  # SMS via Twilio, for patients without a deliverable email (FR-NOT-2). Empty SID/token -> SKIPPED.
+  sms:
+    account-sid: ${TWILIO_ACCOUNT_SID:}
+    auth-token: ${TWILIO_AUTH_TOKEN:}
+    from: ${TWILIO_SMS_FROM:}
+    messaging-service-sid: ${TWILIO_MESSAGING_SERVICE_SID:}
+
+  # Hourly job that sends 24-hour reminders (FR-NOT-3). Turn off in tests or extra replicas.
+  reminders:
+    enabled: ${JOBS_ENABLED:true}
+    cron: "0 0 * * * *"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
