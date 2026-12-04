@@ -53,6 +53,17 @@ app:
   services:
     auth-url: ${AUTH_SERVICE_URL:http://localhost:8081}
     appointment-url: ${APPOINTMENT_SERVICE_URL:http://localhost:8084}
+    clinic-doctor-url: ${CLINIC_DOCTOR_SERVICE_URL:http://localhost:8083}
+
+  # Zone for times in messages when the clinic's own zone isn't known (SRS 2.6).
+  default-timezone: ${APP_TIMEZONE:Asia/Kolkata}
+
+  # Background delivery: a bounded pool (Resend allows only a few requests per second). A transient
+  # provider failure (timeout, 429, 5xx) is retried once after retry-delay. A full queue answers 503.
+  notifications:
+    threads: 4
+    queue-capacity: 1000
+    retry-delay: 2s
 
   # Email via Resend. Empty api-key -> messages are logged as SKIPPED instead of sent (FR-NOT-4).
   mail:
@@ -69,6 +80,8 @@ app:
     auth-token: ${TWILIO_AUTH_TOKEN:}
     from: ${TWILIO_SMS_FROM:}
     messaging-service-sid: ${TWILIO_MESSAGING_SERVICE_SID:}
+    # Prefixed to 10-digit national numbers stored without one (e.g. "98765 43210").
+    default-country-code: ${SMS_DEFAULT_COUNTRY_CODE:+91}
 
   # Hourly job that sends 24-hour reminders (FR-NOT-3). Turn off in tests or extra replicas.
   reminders:

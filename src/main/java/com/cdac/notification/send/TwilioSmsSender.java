@@ -2,11 +2,13 @@ package com.cdac.notification.send;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
@@ -17,7 +19,6 @@ import java.util.Map;
  * Uses {@code TWILIO_MESSAGING_SERVICE_SID} if set, else {@code TWILIO_SMS_FROM}. Without SID and token
  * it reports {@link SendResult#skipped()}.
  *
- * <p>Not yet exercised against the live API: test with a real account before relying on it.
  */
 @Component
 public class TwilioSmsSender {
@@ -31,12 +32,16 @@ public class TwilioSmsSender {
     public TwilioSmsSender(@Value("${app.sms.account-sid:}") String accountSid,
                            @Value("${app.sms.auth-token:}") String authToken,
                            @Value("${app.sms.from:}") String from,
-                           @Value("${app.sms.messaging-service-sid:}") String messagingServiceSid) {
+                           @Value("${app.sms.messaging-service-sid:}") String messagingServiceSid,
+                           @Value("${app.sms.twilio-url:https://api.twilio.com}") String twilioUrl) {
         this.accountSid = accountSid;
         this.authToken = authToken;
         this.from = from;
         this.messagingServiceSid = messagingServiceSid;
-        this.http = RestClient.builder().baseUrl("https://api.twilio.com").build();
+        SimpleClientHttpRequestFactory timeouts = new SimpleClientHttpRequestFactory();
+        timeouts.setConnectTimeout(Duration.ofSeconds(5));
+        timeouts.setReadTimeout(Duration.ofSeconds(15));
+        this.http = RestClient.builder().baseUrl(twilioUrl).requestFactory(timeouts).build();
     }
 
     private boolean configured() {
@@ -66,7 +71,7 @@ public class TwilioSmsSender {
                     .body(Map.class);
             return SendResult.sent(response == null ? null : String.valueOf(response.get("sid")));
         } catch (RuntimeException e) {
-            return SendResult.failed(e.getMessage());
+            return SendResult.fromException(e);
         }
     }
 }
